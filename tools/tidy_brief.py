@@ -568,9 +568,11 @@ if mybets is not None:
     bbs = soup.select_one('#betboard')
     po = soup.select_one('section#playoffs')
     first = mybets
-    # playoffs & bowls (in season) -> start here -> bet board -> game times -> your bets
-    for el in [x for x in (po, sh, bbs, gt) if x is not None]:
+    # playoffs & bowls (in season) -> game times -> bet board -> your bets -> start here
+    for el in [x for x in (po, gt, bbs) if x is not None]:
         first.insert_before(el.extract())
+    if sh is not None:
+        mybets.insert_after(sh.extract())
     prev = mybets
     for sid in DRAWER_IDS:
         sec = soup.find('section', id=sid)
@@ -584,6 +586,120 @@ if mybets is not None:
             continue
         prev.insert_after(sec.extract())
         prev = sec
+
+# ---------------------------------------------------------------- cleanup (Dec 30, 2026: "too much noise")
+# Denise's picks: drop old recaps + lesson archive; headline only on every card, details one tap deeper;
+# this week's bets up front, older weeks in one closed drawer.
+for sid in ('live', 'saturday', 'archive'):
+    sec = soup.find('section', id=sid)
+    if sec is None:
+        for t in soup.find_all('section', attrs={'data-keep': True}):
+            if KEEP[int(t['data-keep'])].startswith('<section id="%s"' % sid):
+                sec = t; break
+    if sec is None:
+        continue
+    box = sec.parent if sec.parent is not None and sec.parent.name == 'details' and 'secd' in cls(sec.parent) else sec
+    box.decompose()
+for d in soup.select('details#d-live, details#d-saturday, details#d-archive'):
+    d.decompose()
+for a in soup.select('a[href="#archive"], a[href="#d-archive"], a[href="#live"], a[href="#saturday"]'):
+    a.decompose()
+
+def more_box(label, kind='cardmore'):
+    d = soup.new_tag('details', attrs={'class': 'more ' + kind})
+    sm = soup.new_tag('summary'); sm.string = label
+    d.append(sm)
+    return d
+
+# your bet cards: name + payout, the result pill with one line, and the progress bars stay; the rest -> Details
+for card in soup.select('.lbc'):
+    if card.find('details', class_='cardmore', recursive=False) is not None:
+        continue
+    kids = [c for c in card.children if isinstance(c, Tag)]
+    box = more_box('Details')
+    pill_p = None
+    for k in kids:
+        if k.name == 'p' and k.select_one('.pill') is not None and pill_p is None:
+            pill_p = k
+    for k in kids:
+        c = cls(k)
+        if 'top' in c or 'bar' in c or 'bl' in c or k is pill_p:
+            continue
+        box.append(k.extract())
+    if pill_p is not None:
+        lns = pill_p.find_all('span', class_='ln', recursive=False)
+        rest = lns[1:]
+        if rest:
+            p2 = soup.new_tag('p')
+            for ln in rest:
+                p2.append(ln.extract())
+            box.insert(1, p2)
+        # anything else in the pill line (drawers, text after the first line) goes with the details
+        for x in [x for x in pill_p.children if isinstance(x, Tag) and x.name == 'details']:
+            box.append(x.extract())
+    if len([c for c in box.children if isinstance(c, Tag)]) > 1:
+        bars = card.select_one('div.bar')
+        if bars is not None:
+            last = [c for c in card.children if isinstance(c, Tag) and ('bar' in cls(c) or 'bl' in cls(c))][-1]
+            last.insert_after(box)
+        else:
+            card.append(box)
+
+# bet board cards: game, time, what to tap, max price, result stay; meter + reasons + risks -> "Why this bet"
+for card in soup.select('.bb-card'):
+    if card.find('details', class_='cardmore', recursive=False) is not None:
+        continue
+    box = more_box('Why this bet')
+    for k in [c for c in card.children if isinstance(c, Tag)]:
+        c = cls(k)
+        if c & {'bb-meter', 'bb-mk', 'bb-why', 'bb-more'}:
+            box.append(k.extract())
+    if len([c for c in box.children if isinstance(c, Tag)]) > 1:
+        card.append(box)
+how = soup.select_one('.bb-head .bb-how')
+if how is not None and (how.parent is None or how.parent.name != 'details'):
+    box = more_box('How to place these', 'howmore')
+    how.insert_before(box)
+    box.append(how.extract())
+
+# "Your bets" summary: this week's line up front, the rest of this week + past weeks one tap deeper
+mb = soup.find('section', id='mybets')
+if mb is not None:
+    sl = mb.select_one('.sumline')
+    if sl is not None and sl.find('details', class_='summore') is None:
+        blocks = sl.find_all('span', class_='sl', recursive=False)
+        if blocks:
+            cur = blocks[0]
+            lns = cur.find_all('span', class_='ln', recursive=False)
+            box = more_box('Rest of this week + past weeks', 'summore')
+            if len(lns) > 2:
+                sp = soup.new_tag('span', attrs={'class': 'sl'})
+                for ln in lns[2:]:
+                    sp.append(ln.extract())
+                box.append(sp)
+            for b in blocks[1:]:
+                box.append(b.extract())
+            if len([c for c in box.children if isinstance(c, Tag)]) > 1:
+                sl.append(box)
+    # bet groups: this week open on top, older weeks inside one closed drawer
+    m = re.search(r'Week (\d+)', sl.get_text(' ', strip=True)) if sl is not None else None
+    wk = m.group(1) if m else None
+    if wk:
+        past = mb.find('details', class_='pastweeks')
+        groups = [d for d in mb.find_all('details', class_='grp', recursive=False) if 'pastweeks' not in cls(d)]
+        old = [d for d in groups if not re.match(r'\s*Week %s\b' % wk, d.summary.get_text(' ', strip=True) if d.summary else '')]
+        if old:
+            if past is None:
+                past = soup.new_tag('details', attrs={'class': 'grp pastweeks'})
+                sm = soup.new_tag('summary'); past.append(sm)
+                mb.append(past)
+            for d in old:
+                past.append(d.extract())
+        if past is not None:
+            n = len(past.find_all('details', class_='grp', recursive=False))
+            past.summary.string = "Past weeks' bets (%d) · tap to open" % n
+            if past.has_attr('open'): del past['open']
+            mb.append(past.extract())
 
 # ---------------------------------------------------------------- bottom tab bar (replaces the long row of section chips)
 for old in soup.select('#tabbar'):
@@ -670,6 +786,8 @@ details.secd>*:not(summary){margin-left:14px;margin-right:14px}
 details.secd>:last-child{margin-bottom:14px}
 details.cardd{background:var(--card)}
 details.more{background:none;border:0;padding:0;margin:4px 0 0}
+details.cardmore,details.summore,details.howmore{margin:8px 0 0}
+details.pastweeks>summary{font-weight:700}
 details.more>summary{display:inline-block;font-family:inherit;font-size:14px;font-weight:700;color:var(--field);cursor:pointer;
   list-style:none;padding:3px 10px;border:1px solid var(--line);border-radius:999px;margin:2px 0 0}
 details.more>summary::-webkit-details-marker{display:none}
