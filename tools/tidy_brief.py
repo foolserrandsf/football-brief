@@ -600,6 +600,10 @@ for sid in ('live', 'saturday', 'archive'):
         continue
     box = sec.parent if sec.parent is not None and sec.parent.name == 'details' and 'secd' in cls(sec.parent) else sec
     box.decompose()
+for sec in soup.find_all('section'):
+    h2 = sec.find('h2')
+    if not sec.get('id') and h2 is not None and h2.get_text(strip=True).startswith('College results, Week 5'):
+        sec.decompose()
 for d in soup.select('details#d-live, details#d-saturday, details#d-archive'):
     d.decompose()
 for a in soup.select('a[href="#archive"], a[href="#d-archive"], a[href="#live"], a[href="#saturday"]'):
