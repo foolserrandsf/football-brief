@@ -566,9 +566,10 @@ if mybets is not None:
     gt = soup.select_one('#gametimes')
     sh = soup.select_one('#starthere')
     bbs = soup.select_one('#betboard')
+    po = soup.select_one('section#playoffs')
     first = mybets
-    # start here -> bet board -> game times -> your bets
-    for el in [x for x in (sh, bbs, gt) if x is not None]:
+    # playoffs & bowls (in season) -> start here -> bet board -> game times -> your bets
+    for el in [x for x in (po, sh, bbs, gt) if x is not None]:
         first.insert_before(el.extract())
     prev = mybets
     for sid in DRAWER_IDS:
