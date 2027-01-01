@@ -752,7 +752,7 @@ for _kh in list(soup.select('p.kh')):
     _d.append(_box); _kh.replace_with(_d)
 # ---- finished games always start closed (Jan 1, 2027: "Stop doing that"): any drawer whose title marks a
 # finished game or settled bet loses its open attribute, so it stays shut every time the app opens.
-_FIN = _re.compile(r"(✅|\bfinal\b|\(won\)|\(lost\)|\bsettled\b|outdated)", _re.I)
+_FIN = _re.compile(r"(✅|\bfinals?\b|\(won\)|\(lost\)|\bsettled\b|outdated)", _re.I)
 for _d in soup.find_all('details'):
     if 'lesson' in (_d.get('class') or []) or not _d.has_attr('open'):
         continue
