@@ -738,6 +738,18 @@ for tb in soup.select('main table'):
 import re as _re
 for _t in soup.find_all(string=_re.compile(r"Like you[’']re 5:\s*")):
     _t.replace_with(_re.sub(r"Like you[’']re 5:\s*(\w)", lambda m: m.group(1).upper(), str(_t)))
+# ---- outdated lists -> closed drawers (Jan 1, 2027): a p.kh whose text says "outdated" and the lines under it,
+# up to the next p.kh, go into a closed "more" drawer titled with that heading.
+for _kh in list(soup.select('p.kh')):
+    if 'outdated' not in _kh.get_text().lower() or _kh.find_parent('details', class_='outdated'):
+        continue
+    _d = soup.new_tag('details', attrs={'class': 'more outdated'})
+    _sm = soup.new_tag('summary'); _sm.string = _kh.get_text().strip(); _d.append(_sm)
+    _box = soup.new_tag('div', attrs={'class': 'note'})
+    _n = _kh.next_sibling
+    while _n is not None and not (getattr(_n, 'name', None) == 'p' and 'kh' in (_n.get('class') or [])):
+        _nx = _n.next_sibling; _box.append(_n.extract()); _n = _nx
+    _d.append(_box); _kh.replace_with(_d)
 # ---------------------------------------------------------------- css + js (replaced each run)
 for old in soup.select('#tidy-css, #tidy-js, #tidy-font'):
     old.decompose()
@@ -761,6 +773,8 @@ style.string = r'''
 .bb-tier,.bb-k,table.stack td[data-label]:not([data-label=""])::before{font-size:13px}
 #playoffs p.kh{font-size:14px;margin:18px 0 6px;padding-top:10px;border-top:1px solid var(--line);color:var(--field)}
 #playoffs p.kh:first-child{border-top:0;padding-top:0;margin-top:0}
+details.outdated{margin:14px 0 4px}
+details.outdated>summary{opacity:.85}
 body{font-family:"Atkinson Hyperlegible",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:17px;line-height:1.5}
 p,li{max-width:62ch}
 .ln{display:block;margin:0 0 .5em}
