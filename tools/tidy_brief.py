@@ -734,6 +734,10 @@ for tb in soup.select('main table'):
     if 'stack' not in cls(tb):
         tb['class'] = (tb.get('class') or []) + ['stack']
 
+# ---- drop "Like you're 5:" lead-ins (Dec 30, 2026: no "explained simply" extras)
+import re as _re
+for _t in soup.find_all(string=_re.compile(r"Like you[’']re 5:\s*")):
+    _t.replace_with(_re.sub(r"Like you[’']re 5:\s*(\w)", lambda m: m.group(1).upper(), str(_t)))
 # ---------------------------------------------------------------- css + js (replaced each run)
 for old in soup.select('#tidy-css, #tidy-js, #tidy-font'):
     old.decompose()
@@ -742,6 +746,21 @@ soup.head.append(font)
 style = soup.new_tag('style', attrs={'id': 'tidy-css'})
 style.string = r'''
 /* ---- easy-read layer (tools/tidy_brief.py) ---- */
+/* readable detail text (Jan 1, 2027: grey text was small, faint and run-on) */
+:root{--muted:#46525E}
+:root:not([data-theme="light"]){--muted:#C3CDD6}
+:root[data-theme="dark"]{--muted:#C3CDD6}
+.note,.note p,.legend,.tile .s,.gametimes .gt-n,.bb-when,.h2sub{color:var(--ink);font-size:16px;line-height:1.55}
+.note .ln,.lbc details.cardmore .ln,.bb-card details .ln,details.summore .ln,details.howmore .ln{position:relative;padding-left:16px;margin:0 0 .75em}
+.note .ln::before,.lbc details.cardmore .ln::before,.bb-card details .ln::before,details.summore .ln::before,details.howmore .ln::before{content:"";position:absolute;left:2px;top:.62em;width:6px;height:6px;border-radius:50%;background:var(--field)}
+.note .ln b:first-child,.lbc details.cardmore .ln b:first-child{color:var(--field)}
+.note .ln:has(>b:first-child){margin-top:1em}
+.note .ln:first-child{margin-top:0}
+.bl,details.secd>summary .hint,details.src>summary,.gametimes .gt-s,.gametimes .gt-tv{font-size:15px}
+.bb-mk{font-size:13px}
+.bb-tier,.bb-k,table.stack td[data-label]:not([data-label=""])::before{font-size:13px}
+#playoffs p.kh{font-size:14px;margin:18px 0 6px;padding-top:10px;border-top:1px solid var(--line);color:var(--field)}
+#playoffs p.kh:first-child{border-top:0;padding-top:0;margin-top:0}
 body{font-family:"Atkinson Hyperlegible",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:17px;line-height:1.5}
 p,li{max-width:62ch}
 .ln{display:block;margin:0 0 .5em}
